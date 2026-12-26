@@ -1,0 +1,8 @@
+{
+    "DeviceNamePattern": "",
+    "CheckIntervalSeconds": 8,
+    "RetryIntervalSeconds": 15,
+    "MaxAttempts": 5,
+    "CooldownSeconds": 90,
+    "LogEnabled": true
+}

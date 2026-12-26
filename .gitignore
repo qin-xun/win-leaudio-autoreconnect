@@ -1,0 +1,11 @@
+# Local logs and runtime artifacts
+*.log
+*.log.1
+*.tmp
+launcher.vbs
+
+# Editor / OS noise
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,35 @@
+name: Validate PowerShell
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse all PowerShell scripts
+        shell: powershell
+        run: |
+          $failed = $false
+          Get-ChildItem -Recurse -Filter '*.ps1' | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -gt 0) {
+              $failed = $true
+              $errors | ForEach-Object { Write-Error "$($_.Extent.File): $($_.Message)" }
+            }
+            else { Write-Host "OK: $($_.Name)" }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Verify native C# helper compiles and enumerates endpoints
+        shell: powershell
+        run: |
+          $src = Get-Content -LiteralPath 'src\BluetoothNative.cs' -Raw -Encoding UTF8
+          Add-Type -TypeDefinition $src
+          $endpoints = [BtAutoConnect.BtAudio]::GetEndpoints()
+          Write-Host ("Enumerated {0} audio endpoints" -f $endpoints.Count)
