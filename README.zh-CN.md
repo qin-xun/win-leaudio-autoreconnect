@@ -38,7 +38,7 @@ Windows 11 并没有基于距离感应的「靠近自动重连」开关。已配
 ## 快速开始
 
 ```powershell
-git clone https://github.com/<your-account>/win-leaudio-autoreconnect.git
+git clone https://github.com/qin-xun/win-leaudio-autoreconnect.git
 cd win-leaudio-autoreconnect
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 

@@ -38,7 +38,7 @@ No administrator rights, extra SDK, or background Bluetooth utility required.
 ## Quick start
 
 ```powershell
-git clone https://github.com/<your-account>/win-leaudio-autoreconnect.git
+git clone https://github.com/qin-xun/win-leaudio-autoreconnect.git
 cd win-leaudio-autoreconnect
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
