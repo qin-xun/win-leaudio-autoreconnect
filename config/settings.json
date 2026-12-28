@@ -5,5 +5,7 @@
     "MaxAttempts": 5,
     "CooldownSeconds": 90,
     "MinVolumePercent": 60,
+    "FallbackConnectExe": "",
+    "FallbackConnectArgs": "",
     "LogEnabled": true
 }

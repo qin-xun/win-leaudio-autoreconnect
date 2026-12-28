@@ -85,8 +85,10 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 | `CooldownSeconds` | `90` | 冷却时长（秒） |
 | `LogEnabled` | `true` | 写日志到 `%LOCALAPPDATA%\LeAudioAutoReconnect\watch.log`（1 MiB 轮转） |
 | `MinVolumePercent` | `60` | 耳机在线时默认输出音量下限；设为 `0` 关闭 |
+| `FallbackConnectExe` | `""` | 可选兜底程序（KS 请求被接受但音频流没起来时执行一次），例如 `bt-autolink.exe` |
+| `FallbackConnectArgs` | `""` | 兜底程序的参数，例如 `connect "My Headset"` |
 
-脚本使用命名互斥量保证每个会话只运行一个实例。
+脚本使用命名互斥量保证每个会话只运行一个实例。匹配到多个端点时会**优先经典 A2DP filter**（`bthenum` / `intcbttopo`），其次才是厂商 LE Audio filter。
 
 **音量兜底**：部分 LE Audio 耳机重连时会把自身音量同步覆盖到 Windows（例如突然变成 26% 或更低，导致「连上没声音」）。当 `MinVolumePercent > 0` 时，看护脚本会在耳机在线期间检测默认输出音量与静音状态，低于阈值自动拉回并取消静音，只在发生调整时记日志。`scripts\audio-volume.py` 使用纯 Python 3 标准库 `ctypes` 调用系统 Core Audio 接口，无需第三方包；设为 `0` 时不需要 Python。
 
@@ -107,6 +109,17 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 - 耳机彻底关机时，任何软件都无法自动重连。
 - Windows 睡眠/休眠期间音频端点通常不会变为 `Active`，唤醒能力取决于固件与驱动。
 - 仅负责重连音频端点，是否切换默认输出设备仍由 Windows 决定。
+
+### 单声道 / 无输出设备：切换到经典 A2DP
+
+部分 LE Audio 耳机在 Windows 11 上会被枚举成 **1 声道（单声道）** 端点，表现为**只有一只耳朵出声**；严重时输出设备列表里根本没有耳机。**只禁用 LE Audio 的 PnP 设备无效**，必须关掉系统总开关「可用时使用 LE 音频」：
+
+```powershell
+# 需要管理员权限；加 -Revert 可恢复 LE Audio
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\prefer-classic-audio.ps1
+```
+
+它写入 `HKLM\SYSTEM\CurrentControlSet\Services\BthAvctpSvc\Parameters\Bats` 下的 `UserPrefersClassicAudio=1` / `SystemCurrentlyPrefersClassicAudio=1` 并重启 `BthAvctpSvc`（等价于 设置 → 蓝牙和其他设备 → 设备 → 设备设置 → 关闭「可用时使用 LE 音频」）。之后经典 A2DP 节点 `BTHENUM\{0000110B-...}` 会出现，端点变为 2 声道立体声。若仍无输出设备，在蓝牙设置里删除设备后重新配对一次。
 
 ### 排查
 
@@ -209,8 +222,10 @@ Run with `.\src\LeAudioAutoReconnect.ps1 <switch>`:
 | `CooldownSeconds` | `90` | Pause duration after reaching `MaxAttempts`. |
 | `LogEnabled` | `true` | Write logs to `%LOCALAPPDATA%\LeAudioAutoReconnect\watch.log` (1 MiB rotation). |
 | `MinVolumePercent` | `60` | Minimum default output volume while the headset is connected; `0` disables the guard. |
+| `FallbackConnectExe` | `""` | Optional helper run once when the KS request is accepted but the stream does not start, e.g. `bt-autolink.exe`. |
+| `FallbackConnectArgs` | `""` | Arguments for the helper, e.g. `connect "My Headset"`. |
 
-The monitor uses a named mutex so only one instance runs per session.
+The monitor uses a named mutex so only one instance runs per session. When several endpoints match, **classic A2DP filters** (`bthenum` / `intcbttopo`) are tried before vendor LE Audio filters.
 
 **Volume guard**: Some LE Audio headsets sync their own low volume back to Windows on reconnect (e.g. dropping to 26% or less, causing "connected but no sound"). When `MinVolumePercent > 0`, the watcher checks the default output volume and mute state while the target is active, raising it back to the floor and unmuting if needed. It only logs when an adjustment occurs. `scripts\audio-volume.py` uses Python 3 standard-library `ctypes` against Core Audio with no third-party packages; Python is not needed when the guard is disabled (`0`).
 
@@ -231,6 +246,17 @@ Uninstall removes only the scheduled task; `config/settings.json` and logs are p
 - Powered-off headsets cannot be reconnected by any software.
 - Audio endpoints may not become `Active` while Windows is asleep/hibernating; wake behavior is firmware/driver dependent.
 - Only reconnecting audio endpoints is supported; switching the default output device is left to Windows.
+
+### Mono audio or no output device: switch to classic A2DP
+
+Some LE Audio headsets are enumerated by Windows 11 as a **1-channel (mono)** endpoint, so **only one earbud plays**; in worse cases the headset does not appear in the output device list at all. **Disabling the LE Audio PnP devices is not enough** — the system-wide "Use LE Audio when available" preference must be turned off:
+
+```powershell
+# Requires administrator privileges; add -Revert to restore LE Audio
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\prefer-classic-audio.ps1
+```
+
+It writes `UserPrefersClassicAudio=1` / `SystemCurrentlyPrefersClassicAudio=1` under `HKLM\SYSTEM\CurrentControlSet\Services\BthAvctpSvc\Parameters\Bats` and restarts `BthAvctpSvc` (equivalent to Settings → Bluetooth & devices → Devices → Device settings → turning off "Use LE Audio when available"). Windows then enumerates the classic A2DP node `BTHENUM\{0000110B-...}` and the endpoint becomes 2-channel stereo. If the headset still has no output device, remove it in Settings and pair it again.
 
 ### Troubleshooting
 

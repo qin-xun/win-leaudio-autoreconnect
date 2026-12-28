@@ -99,7 +99,11 @@ function Get-RenderEndpoints {
 
 function Get-TargetEndpoints([string]$Pattern) {
     if ([string]::IsNullOrWhiteSpace($Pattern)) { return @() }
-    @(Get-RenderEndpoints | Where-Object { $_.DeviceName -like $Pattern })
+    $all = @(Get-RenderEndpoints | Where-Object { $_.DeviceName -like $Pattern })
+    # Try classic A2DP filters first (bthenum / Intel BT audio topology), then vendor LE Audio filters.
+    $classic = @($all | Where-Object { $_.FilterId -match 'bthenum|intcbttopo|bth#' })
+    $others = @($all | Where-Object { $_.FilterId -notmatch 'bthenum|intcbttopo|bth#' })
+    @($classic + $others)
 }
 
 function Test-TargetConnected([string]$Pattern) {
@@ -141,8 +145,31 @@ function Invoke-VolumeGuard([object]$Settings) {
     catch { Write-Log "VolumeGuard error: $($_.Exception.Message)" }
 }
 
+# Optional last-resort helper (for example bt-autolink) that enables the classic
+# A2DP/HFP services through Win32 when the KS request alone does not start the stream.
+function Invoke-FallbackConnect([object]$Settings) {
+    if (-not $Settings) { return $false }
+    $exe = [string]$Settings.FallbackConnectExe
+    if ([string]::IsNullOrWhiteSpace($exe) -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $false }
+    $arguments = [string]$Settings.FallbackConnectArgs
+    try {
+        if ([string]::IsNullOrWhiteSpace($arguments)) {
+            $proc = Start-Process -FilePath $exe -Wait -PassThru -NoNewWindow
+        }
+        else {
+            $proc = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -NoNewWindow
+        }
+        Write-Log ("Fallback connect executed: {0} (exit {1})" -f $exe, $proc.ExitCode)
+        return $true
+    }
+    catch {
+        Write-Log "Fallback connect error: $($_.Exception.Message)"
+        return $false
+    }
+}
+
 # Requests a reconnect and waits for the target render endpoint to become Active.
-function Invoke-Reconnect([string]$Pattern, [int]$TimeoutSeconds, [System.Threading.WaitHandle]$StopSignal) {
+function Invoke-Reconnect([string]$Pattern, [int]$TimeoutSeconds, [System.Threading.WaitHandle]$StopSignal, [object]$Settings) {
     $endpoints = Get-TargetEndpoints $Pattern
     if ($endpoints.Count -eq 0) { throw "No render endpoint matches '$Pattern'. Run with -Setup or -List first." }
     if ($endpoints | Where-Object State -eq 'Active') { return 'AlreadyConnected' }
@@ -169,6 +196,18 @@ function Invoke-Reconnect([string]$Pattern, [int]$TimeoutSeconds, [System.Thread
         else { Start-Sleep -Milliseconds 250 }
         if (Test-TargetConnected $Pattern) { return 'Connected' }
     }
+
+    if (Invoke-FallbackConnect $Settings) {
+        $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+        while ((Get-Date) -lt $deadline) {
+            if ($StopSignal) {
+                if ($StopSignal.WaitOne(250)) { return 'Cancelled' }
+            }
+            else { Start-Sleep -Milliseconds 250 }
+            if (Test-TargetConnected $Pattern) { return 'Connected' }
+        }
+    }
+
     'TimedOut'
 }
 
@@ -227,7 +266,7 @@ function Watch-Target([object]$Settings) {
                     }
                     else {
                         try {
-                            $result = Invoke-Reconnect $pattern 10 $stopSignal
+                            $result = Invoke-Reconnect $pattern 10 $stopSignal $Settings
                             Write-Log "Reconnect result: $result"
                             if ($result -eq 'Connected' -or $result -eq 'AlreadyConnected') {
                                 $failures = 0
@@ -307,7 +346,7 @@ if ($Status) {
 
 if ($Connect) {
     Write-Host "Connecting to '$($settings.DeviceNamePattern)'..."
-    $result = Invoke-Reconnect $settings.DeviceNamePattern 10 $null
+    $result = Invoke-Reconnect $settings.DeviceNamePattern 10 $null $settings
     Write-Host "Result: $result"
     if ($result -eq 'Connected' -or $result -eq 'AlreadyConnected') { Invoke-VolumeGuard $settings }
     return
