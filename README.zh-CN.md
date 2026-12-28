@@ -85,7 +85,7 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 ## 自启与卸载
 
-`scripts\install.ps1` 注册一个当前用户的计划任务 **LeAudio Auto Reconnect**，登录时以隐藏窗口运行（`-ExecutionPolicy Bypass -WindowStyle Hidden`），不需要管理员权限，也不依赖 VBScript / WSH。
+`scripts\install.ps1` 注册一个当前用户的计划任务 **LeAudio Auto Reconnect**，登录时以隐藏窗口运行（`-ExecutionPolicy Bypass -WindowStyle Hidden`），不需要管理员权限，也不依赖 VBScript / WSH。任务配置了单实例忽略重复启动、无运行时限、异常退出后最多自动重启 3 次（间隔 1 分钟），以降低看护进程意外停止导致「偶尔不自动连」的概率。
 
 ```powershell
 .\scripts\uninstall.ps1
