@@ -84,8 +84,11 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 | `MaxAttempts` | `5` | 连续失败次数上限，达到后进入冷却 |
 | `CooldownSeconds` | `90` | 冷却时长（秒） |
 | `LogEnabled` | `true` | 写日志到 `%LOCALAPPDATA%\LeAudioAutoReconnect\watch.log`（1 MiB 轮转） |
+| `MinVolumePercent` | `60` | 耳机在线时默认输出音量下限；设为 `0` 关闭 |
 
 脚本使用命名互斥量保证每个会话只运行一个实例。
+
+**音量兜底**：部分 LE Audio 耳机重连时会把自身音量同步覆盖到 Windows（例如突然变成 26% 或更低，导致「连上没声音」）。当 `MinVolumePercent > 0` 时，看护脚本会在耳机在线期间检测默认输出音量与静音状态，低于阈值自动拉回并取消静音，只在发生调整时记日志。`scripts\audio-volume.py` 使用纯 Python 3 标准库 `ctypes` 调用系统 Core Audio 接口，无需第三方包；设为 `0` 时不需要 Python。
 
 ### 自启与卸载
 
@@ -205,8 +208,11 @@ Run with `.\src\LeAudioAutoReconnect.ps1 <switch>`:
 | `MaxAttempts` | `5` | Consecutive failures before cooldown. |
 | `CooldownSeconds` | `90` | Pause duration after reaching `MaxAttempts`. |
 | `LogEnabled` | `true` | Write logs to `%LOCALAPPDATA%\LeAudioAutoReconnect\watch.log` (1 MiB rotation). |
+| `MinVolumePercent` | `60` | Minimum default output volume while the headset is connected; `0` disables the guard. |
 
 The monitor uses a named mutex so only one instance runs per session.
+
+**Volume guard**: Some LE Audio headsets sync their own low volume back to Windows on reconnect (e.g. dropping to 26% or less, causing "connected but no sound"). When `MinVolumePercent > 0`, the watcher checks the default output volume and mute state while the target is active, raising it back to the floor and unmuting if needed. It only logs when an adjustment occurs. `scripts\audio-volume.py` uses Python 3 standard-library `ctypes` against Core Audio with no third-party packages; Python is not needed when the guard is disabled (`0`).
 
 ### Startup and uninstall
 

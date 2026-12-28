@@ -4,5 +4,6 @@
     "RetryIntervalSeconds": 15,
     "MaxAttempts": 5,
     "CooldownSeconds": 90,
+    "MinVolumePercent": 60,
     "LogEnabled": true
 }

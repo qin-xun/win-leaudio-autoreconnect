@@ -80,8 +80,11 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 | `MaxAttempts` | `5` | 连续失败次数上限，达到后进入冷却 |
 | `CooldownSeconds` | `90` | 冷却时长（秒） |
 | `LogEnabled` | `true` | 写日志到 `%LOCALAPPDATA%\LeAudioAutoReconnect\watch.log`（1 MiB 轮转） |
+| `MinVolumePercent` | `60` | 耳机在线时默认输出音量下限；设为 `0` 关闭 |
 
 脚本使用命名互斥量保证每个会话只运行一个实例。
+
+**音量兜底**：部分 LE Audio 耳机重连时会把自身音量同步覆盖到 Windows（例如突然变成 26% 或更低，导致「连上没声音」）。当 `MinVolumePercent > 0` 时，看护脚本会在耳机在线期间检测默认输出音量与静音状态，低于阈值自动拉回并取消静音，只在发生调整时记日志。`scripts\audio-volume.py` 使用纯 Python 3 标准库 `ctypes` 调用系统 Core Audio 接口，无需第三方包；设为 `0` 时不需要 Python。
 
 ## 自启与卸载
 

@@ -4,6 +4,10 @@
 *.tmp
 launcher.vbs
 
+# Python bytecode
+__pycache__/
+*.pyc
+
 # Editor / OS noise
 .vscode/
 .idea/

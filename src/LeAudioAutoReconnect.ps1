@@ -76,6 +76,10 @@ function Read-Settings([string]$Path) {
         }
     }
     if ($settings.LogEnabled -isnot [bool]) { throw 'LogEnabled must be true or false' }
+    $minVolume = $settings.MinVolumePercent
+    if ($null -ne $minVolume -and (($minVolume -isnot [int] -and $minVolume -isnot [long]) -or $minVolume -lt 0 -or $minVolume -gt 100)) {
+        throw 'MinVolumePercent must be an integer from 0 to 100 in ' + $Path
+    }
     $settings
 }
 
@@ -115,6 +119,26 @@ function Write-Log([string]$Message) {
         Add-Content -LiteralPath $path -Encoding ASCII -Value ("{0:o} {1}" -f [DateTime]::Now, $Message)
     }
     catch { }
+}
+
+# Keeps the default output volume from being silently reset by the headset driver.
+# Requires Python 3 only when MinVolumePercent > 0; disabled when set to 0.
+function Invoke-VolumeGuard([object]$Settings) {
+    $minPercent = [int]$Settings.MinVolumePercent
+    if ($minPercent -lt 1 -or $minPercent -gt 100) { return }
+    $py = @('C:\Python314\python.exe', 'C:\Python313\python.exe', 'C:\Python312\python.exe') |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $py) {
+        $cmd = Get-Command python -ErrorAction SilentlyContinue
+        if ($cmd -and $cmd.Source -notlike '*WindowsApps*') { $py = $cmd.Source }
+    }
+    $helper = Join-Path $PSScriptRoot '..\scripts\audio-volume.py'
+    if (-not $py -or -not (Test-Path -LiteralPath $helper -PathType Leaf)) { return }
+    try {
+        $out = (& $py $helper --min-volume $minPercent --quiet 2>&1 | Out-String).Trim()
+        if ($out -and $out -notlike '*kept*') { Write-Log $out }
+    }
+    catch { Write-Log "VolumeGuard error: $($_.Exception.Message)" }
 }
 
 # Requests a reconnect and waits for the target render endpoint to become Active.
@@ -192,6 +216,7 @@ function Watch-Target([object]$Settings) {
                     if ($failures -gt 0) { Write-Log 'Endpoint active; failure streak reset' }
                     $failures = 0
                     $nextAttempt = [DateTime]::MinValue
+                    Invoke-VolumeGuard $Settings
                 }
                 elseif ([DateTime]::Now -ge $nextAttempt) {
                     $endpoints = Get-TargetEndpoints $pattern
@@ -282,7 +307,9 @@ if ($Status) {
 
 if ($Connect) {
     Write-Host "Connecting to '$($settings.DeviceNamePattern)'..."
-    Write-Host "Result: $(Invoke-Reconnect $settings.DeviceNamePattern 10 $null)"
+    $result = Invoke-Reconnect $settings.DeviceNamePattern 10 $null
+    Write-Host "Result: $result"
+    if ($result -eq 'Connected' -or $result -eq 'AlreadyConnected') { Invoke-VolumeGuard $settings }
     return
 }
 
